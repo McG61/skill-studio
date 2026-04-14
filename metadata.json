@@ -1,0 +1,6 @@
+{
+  "name": "Skill Studio",
+  "description": "A professional platform for managing and editing skills with a built-in file browser and Monaco Editor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
