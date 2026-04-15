@@ -22,6 +22,7 @@ const editName = ref('');
 const editDesc = ref('');
 
 const currentSkill = computed(() => skills.value.find(s => s.id === selectedSkillId.value));
+const currentSkillRootPath = computed(() => currentSkill.value?.files[0].path);
 const currentFile = computed(() => {
   if (!currentSkill.value) return null;
   
@@ -44,33 +45,74 @@ watch(selectedSkillId, () => {
   if (currentSkill.value) {
     editName.value = currentSkill.value.name;
     editDesc.value = currentSkill.value.description;
-    // Set selectedKey to the first file or directory
-    if (currentSkill.value.files.length > 0) {
-      selectedKey.value = currentSkill.value.files[0].id;
-    } else {
-      selectedKey.value = null;
-    }
+    
+    const findFirstFile = (nodes: (SkillFile | SkillDirectory)[]): string | null => {
+      for (const node of nodes) {
+        if (node.type === 'file') {
+          return node.id;
+        } else if (node.type === 'directory') {
+          const found = findFirstFile(node.children);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    
+    const firstFileId = findFirstFile(currentSkill.value.files);
+    selectedKey.value = firstFileId;
   }
 }, { immediate: true });
 
+const checkSkillNameExists = (name: string, excludeId?: string): boolean => {
+  return skills.value.some(s => s.name.toLowerCase() === name.toLowerCase() && s.id !== excludeId);
+};
+
+const checkPathExists = (nodes: (SkillFile | SkillDirectory)[], parentPath: string, name: string): boolean => {
+  const targetPath = parentPath ? `${parentPath}/${name}` : name;
+  for (const node of nodes) {
+    if (node.path === targetPath) {
+      return true;
+    }
+    if (node.type === 'directory') {
+      if (checkPathExists(node.children, parentPath, name)) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
 const handleAddSkill = () => {
+  let baseName = 'New Skill';
+  let counter = 1;
+  let newName = baseName;
+  
+  while (checkSkillNameExists(newName)) {
+    newName = `${baseName} ${counter}`;
+    counter++;
+  }
+  
+  const skillId = Math.random().toString(36).substr(2, 9);
+  const dirId = Math.random().toString(36).substr(2, 9);
+  const fileId = Math.random().toString(36).substr(2, 9);
+  const folderName = newName.toLowerCase().replace(/\s+/g, '-');
+  
   const newSkill: Skill = {
-    id: Math.random().toString(36).substr(2, 9),
-    name: 'New Skill',
+    id: skillId,
+    name: newName,
     description: 'Add a description...',
     updatedAt: Date.now(),
     files: [
       {
         type: 'directory',
-        id: Math.random().toString(36).substr(2, 9),
-        name: 'new-skill',
-        path: 'new-skill',
+        id: dirId,
+        name: folderName,
+        path: folderName,
         children: [{
-          id: Math.random().toString(36).substr(2, 9),
+          id: fileId,
           name: 'SKILL.md',
           content: '# New Skill\n\nDescribe your skill here.',
-          language: 'markdown',
-          path: 'SKILL.md',
+          path: `${folderName}/SKILL.md`,
           type: 'file'
         }]
       },
@@ -92,6 +134,12 @@ const handleDeleteSkill = () => {
 
 const handleUpdateSkillMetadata = () => {
   if (!selectedSkillId.value) return;
+  
+  if (checkSkillNameExists(editName.value, selectedSkillId.value)) {
+    message.error('Skill name already exists');
+    return;
+  }
+  
   skills.value = skills.value.map(s => 
     s.id === selectedSkillId.value 
       ? { ...s, name: editName.value, description: editDesc.value, updatedAt: Date.now() } 
@@ -116,38 +164,62 @@ const addNodeToPath = (nodes: (SkillFile | SkillDirectory)[], path: string, node
   });
 };
 
-const handleAddFile = (parentPath: string) => {
-  if (!selectedSkillId.value) return;
+const parsePath = (parentPath: string, path: string) => {
+  return [...parentPath.split('/').filter(p => p !== ''), path].join('/');
+};
+
+const handleAddFile = (parentPath?: string) => {
+  if (!selectedSkillId.value || !currentSkill.value) return;
+  const insertDirectoryPath = parentPath || currentSkillRootPath.value || '';
+  
+  let baseName = 'new_file';
+  let counter = 1;
+  let fileName = `${baseName}.ts`;
+  
+  while (checkPathExists(currentSkill.value.files, insertDirectoryPath, fileName)) {
+    fileName = `${baseName}_${counter}.ts`;
+    counter++;
+  }
+
   const newFile: SkillFile = {
     id: Math.random().toString(36).substr(2, 9),
-    name: 'new_file.ts',
+    name: fileName,
     content: '',
-    language: 'typescript',
-    path: parentPath + 'new_file.ts',
+    path: parsePath(insertDirectoryPath, fileName),
     type: 'file'
   };
   skills.value = skills.value.map(s => 
     s.id === selectedSkillId.value 
-      ? { ...s, children: addNodeToPath(s.files, parentPath, newFile), updatedAt: Date.now() } 
+      ? { ...s, files: addNodeToPath(s.files, insertDirectoryPath, newFile), updatedAt: Date.now() } 
       : s
   );
-  console.log("🚀 ~ handleAddFile ~ skills.value:", skills.value)
   selectedKey.value = newFile.id;
   message.success('File added');
 };
 
-const handleAddFolder = (parentPath: string) => {
-  if (!selectedSkillId.value) return;
+const handleAddFolder = (parentPath?: string) => {
+  if (!selectedSkillId.value || !currentSkill.value) return;
+  const insertDirectoryPath = parentPath || currentSkillRootPath.value || '';
+  
+  let baseName = 'new_folder';
+  let counter = 1;
+  let folderName = baseName;
+  
+  while (checkPathExists(currentSkill.value.files, insertDirectoryPath, folderName)) {
+    folderName = `${baseName}_${counter}`;
+    counter++;
+  }
+  
   const newFolder: SkillDirectory = {
     id: Math.random().toString(36).substr(2, 9),
-    name: 'new_folder',
-    path: parentPath + 'new_folder/',
+    name: folderName,
+    path: parsePath(insertDirectoryPath, folderName),
     type: 'directory',
     children: []
   };
   skills.value = skills.value.map(s => 
     s.id === selectedSkillId.value 
-      ? { ...s, files: addNodeToPath(s.files, parentPath, newFolder), updatedAt: Date.now() } 
+      ? { ...s, files: addNodeToPath(s.files, insertDirectoryPath, newFolder), updatedAt: Date.now() } 
       : s
   );
   selectedKey.value = newFolder.id;
@@ -172,14 +244,136 @@ const handleDeleteFile = (fileId: string) => {
       : s
   );
   if (selectedKey.value === fileId) {
-    // Set selectedKey to the first file or directory
-    if (currentSkill.value?.files.length > 0) {
-      selectedKey.value = currentSkill.value.files[0].id;
-    } else {
-      selectedKey.value = null;
-    }
+    const findFirstFile = (nodes: (SkillFile | SkillDirectory)[]): string | null => {
+      for (const node of nodes) {
+        if (node.type === 'file') {
+          return node.id;
+        } else if (node.type === 'directory') {
+          const found = findFirstFile(node.children);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    selectedKey.value = findFirstFile(currentSkill.value?.files || []) || null;
   }
   message.success('File deleted');
+};
+
+const findNodeParentPath = (nodes: (SkillFile | SkillDirectory)[], fileId: string, parentPath: string = ''): string | null => {
+  for (const node of nodes) {
+    if (node.id === fileId) {
+      return parentPath;
+    }
+    if (node.type === 'directory') {
+      const found = findNodeParentPath(node.children, fileId, node.path);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+};
+
+const handleRenameFile = (fileId: string, newName: string) => {
+  if (!selectedSkillId.value || !currentSkill.value) return;
+  
+  const findNode = (nodes: (SkillFile | SkillDirectory)[]): SkillFile | SkillDirectory | null => {
+    for (const node of nodes) {
+      if (node.id === fileId) {
+        return node;
+      }
+      if (node.type === 'directory') {
+        const found = findNode(node.children);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  
+  const nodeToRename = findNode(currentSkill.value.files);
+  if (!nodeToRename) return;
+  
+  const parentPath = findNodeParentPath(currentSkill.value.files, fileId);
+  const isFile = nodeToRename.type === 'file';
+  const oldPath = nodeToRename.path;
+  
+  let finalName = newName;
+  let fullNewPath: string;
+  
+  if (isFile) {
+    if (!newName.includes('.')) {
+      finalName = `${newName}.ts`;
+    }
+    fullNewPath = parentPath ? `${parentPath}/${finalName}` : finalName;
+  } else {
+    fullNewPath = parentPath ? `${parentPath}/${newName}` : newName;
+  }
+  
+  const checkPathExistsExceptCurrent = (nodes: (SkillFile | SkillDirectory)[], pp: string, name: string): boolean => {
+    const targetPath = pp ? `${pp}/${name}` : name;
+    for (const node of nodes) {
+      if (node.id === fileId) continue;
+      if (node.path === targetPath) {
+        return true;
+      }
+      if (node.type === 'directory') {
+        if (checkPathExistsExceptCurrent(node.children, pp, name)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  
+  if (checkPathExistsExceptCurrent(currentSkill.value.files, parentPath || '', finalName)) {
+    message.error('Name already exists');
+    return;
+  }
+  
+  const updateChildPaths = (nodes: (SkillFile | SkillDirectory)[], oldPrefix: string, newPrefix: string): (SkillFile | SkillDirectory)[] => {
+    return nodes.map(node => {
+      if (node.path.startsWith(oldPrefix + '/')) {
+        const newNodePath = newPrefix + node.path.slice(oldPrefix.length);
+        if (node.type === 'directory') {
+          return { ...node, path: newNodePath, children: updateChildPaths(node.children, oldPrefix, newPrefix) };
+        }
+        return { ...node, path: newNodePath };
+      }
+      if (node.type === 'directory') {
+        return { ...node, children: updateChildPaths(node.children, oldPrefix, newPrefix) };
+      }
+      return node;
+    });
+  };
+  
+  const renameNode = (nodes: (SkillFile | SkillDirectory)[]): (SkillFile | SkillDirectory)[] => {
+    return nodes.map(node => {
+      if (node.id === fileId) {
+        if (node.type === 'directory') {
+          return { 
+            ...node, 
+            name: finalName,
+            path: fullNewPath,
+            children: updateChildPaths(node.children, oldPath, fullNewPath)
+          };
+        }
+        return { 
+          ...node, 
+          name: finalName,
+          path: fullNewPath
+        };
+      } else if (node.type === 'directory') {
+        return { ...node, children: renameNode(node.children) };
+      }
+      return node;
+    });
+  };
+  
+  skills.value = skills.value.map(s => 
+    s.id === selectedSkillId.value 
+      ? { ...s, files: renameNode(s.files), updatedAt: Date.now() } 
+      : s
+  );
+  message.success('File renamed');
 };
 
 const updateFileContentRecursive = (nodes: (SkillFile | SkillDirectory)[], fileId: string, content: string): (SkillFile | SkillDirectory)[] => {
@@ -206,12 +400,12 @@ const handleFileContentChange = (content: string) => {
   );
 };
 
-const handleFileSelect = (file: SkillFile) => {
-  selectedKey.value = file.id;
+const handleFileSelect = (fileId: string) => {
+  selectedKey.value = fileId;
 };
 
-const handleDirectorySelect = (directory: SkillDirectory) => {
-  selectedKey.value = directory.id;
+const handleDirectorySelect = (directoryId: string) => {
+  selectedKey.value = directoryId;
 };
 </script>
 
@@ -223,7 +417,7 @@ const handleDirectorySelect = (directory: SkillDirectory) => {
         :selectedSkillId="selectedSkillId" 
         @skillSelect="(s) => {
           selectedSkillId = s.id;
-          selectedFileId = null;
+          selectedKey = null;
         }"
         @addSkill="handleAddSkill"
       />
@@ -245,10 +439,10 @@ const handleDirectorySelect = (directory: SkillDirectory) => {
                 class="text-sm text-gray-500"
               />
               <a-button type="text" size="small" class="text-green-500" @click="handleUpdateSkillMetadata">
-                <template #icon><CheckOutlined /></template>
+                <template #icon><CheckOutlined class="inline-flex!" /></template>
               </a-button>
               <a-button type="text" size="small" danger @click="isEditingSkill = false">
-                <template #icon><CloseOutlined /></template>
+                <template #icon><CloseOutlined class="inline-flex!" /></template>
               </a-button>
             </div>
             <div v-else class="flex items-center gap-3">
@@ -256,9 +450,10 @@ const handleDirectorySelect = (directory: SkillDirectory) => {
               <span class="text-sm text-gray-500 truncate hidden md:block m-0">{{ currentSkill.description }}</span>
               <a-button type="text" size="small" @click="isEditingSkill = true">
                 <template #icon>
-                  <div class="flex items-center justify-center h-full">
+                  <EditOutlined class="inline-flex!" />
+                  <!-- <div class="flex items-center justify-center h-full">
                     <EditOutlined />
-                  </div>
+                  </div> -->
                 </template>
               </a-button>
             </div>
@@ -266,7 +461,7 @@ const handleDirectorySelect = (directory: SkillDirectory) => {
           <div class="flex items-center gap-2">
             <a-button type="primary" @click="message.info('Saving to cloud...')">
               <template #icon>
-                <SaveOutlined class="!inline-flex" />
+                <SaveOutlined class="inline-flex!" />
               </template>
               保存
             </a-button>
@@ -277,7 +472,7 @@ const handleDirectorySelect = (directory: SkillDirectory) => {
               cancel-text="No"
             >
               <a-button danger>
-                <template #icon><DeleteOutlined class="!inline-flex" /></template>
+                <template #icon><DeleteOutlined class="inline-flex!" /></template>
                 删除 Skill
               </a-button>
             </a-popconfirm>
@@ -289,12 +484,13 @@ const handleDirectorySelect = (directory: SkillDirectory) => {
             <div class="w-64 shrink-0 border-r border-gray-200">
               <FileBrowser 
                 :skill="currentSkill"
-                :selectedKey="selectedKey"
+                :selected-key="selectedKey"
                 @fileSelect="handleFileSelect"
                 @directorySelect="handleDirectorySelect"
                 @addFile="handleAddFile"
                 @addFolder="handleAddFolder"
                 @deleteFile="handleDeleteFile"
+                @renameFile="handleRenameFile"
               />
             </div>
             <div class="flex-1 min-w-0">

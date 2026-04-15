@@ -18,7 +18,6 @@ export const MOCK_SKILLS: Skill[] = [
             id: 'f1',
             name: 'SKILL.md',
             content: '# Gemini API Helper\n\nThis skill provides helper functions for Gemini API.',
-            language: 'markdown',
             path: 'gemini-api-helper/SKILL.md'
           },
           {
@@ -26,7 +25,6 @@ export const MOCK_SKILLS: Skill[] = [
             id: 'f2',
             name: 'helper.ts',
             content: 'export const getGeminiResponse = async (prompt: string) => {\n  // Implementation\n};',
-            language: 'typescript',
             path: 'gemini-api-helper/helper.ts'
           }
         ]
@@ -50,7 +48,6 @@ export const MOCK_SKILLS: Skill[] = [
             id: 'f3',
             name: 'SKILL.md',
             content: '# Data Formatter\n\nFormats JSON into CSV or XML.',
-            language: 'markdown',
             path: 'data-formatter/SKILL.md'
           }
         ]

@@ -28,9 +28,9 @@ const filteredSkills = computed(() =>
   <div class="flex flex-col h-full bg-white border-r border-gray-200 w-80 shrink-0">
     <div class="p-4 border-b border-gray-200 space-y-4">
       <div class="flex items-center justify-between">
-        <h1 class="text-xl font-bold tracking-tight m-0">Skills</h1>
-        <a-button type="primary" shape="circle" @click="emit('addSkill')">
-          <template #icon><PlusOutlined /></template>
+        <span class="text-xl font-bold tracking-tight m-0">Skills</span>
+        <a-button  @click="emit('addSkill')">
+          <template #icon><PlusOutlined class="inline-flex!" /></template>
         </a-button>
       </div>
       <a-input
@@ -64,11 +64,11 @@ const filteredSkills = computed(() =>
           <p class="text-xs text-gray-500 line-clamp-2 leading-relaxed m-0">
             {{ skill.description }}
           </p>
-          <div class="mt-2 flex gap-2">
+          <!-- <div class="mt-2 flex gap-2">
             <a-tag color="blue" class="text-[10px] m-0">
               {{ skill.files.length }} files
             </a-tag>
-          </div>
+          </div> -->
         </div>
       </div>
     </div>

@@ -1,7 +1,20 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch, shallowRef } from 'vue';
 import * as monaco from 'monaco-editor';
+import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
+import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker';
+
+self.MonacoEnvironment = {
+  getWorker(_: unknown, label: string) {
+    if (label === 'typescript' || label === 'javascript') {
+      return new tsWorker();
+    }
+    return new editorWorker();
+  },
+};
+
 import type { SkillFile } from '../types/skill';
+import { getLanguageFromFileName } from '../types/skill';
 
 const props = defineProps<{
   file: SkillFile | null;
@@ -20,7 +33,7 @@ const initEditor = () => {
 
   editor.value = monaco.editor.create(editorContainer.value, {
     value: props.file?.content || '',
-    language: props.file?.language || 'plaintext',
+    language: props.file ? getLanguageFromFileName(props.file.name) : 'plaintext',
     theme: 'vs-dark',
     minimap: { enabled: false },
     fontSize: 14,
@@ -51,20 +64,27 @@ onMounted(() => {
 });
 
 watch(() => props.file, (newFile) => {
-  if (newFile && !editor.value) {
-    // Wait for DOM update if v-if was used
+  if (!newFile) {
+    if (editor.value) {
+      editor.value.setValue('');
+    }
+    return;
+  }
+  
+  if (!editor.value) {
     setTimeout(initEditor, 0);
-  } else if (editor.value && newFile) {
-    // Update content if it's a different file or external change
+  } else {
     if (editor.value.getValue() !== newFile.content) {
       editor.value.setValue(newFile.content);
     }
     const model = editor.value.getModel();
-    if (model && model.getLanguageId() !== newFile.language) {
-      monaco.editor.setModelLanguage(model, newFile.language);
+    const newLanguage = getLanguageFromFileName(newFile.name);
+    if (model && model.getLanguageId() !== newLanguage) {
+      monaco.editor.setModelLanguage(model, newLanguage);
     }
+    editor.value.layout();
   }
-}, { deep: true });
+});
 
 onBeforeUnmount(() => {
   if (editor.value) {
@@ -78,18 +98,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="h-full w-full border-l border-border flex flex-col relative">
-    <div v-if="file" class="flex flex-col h-full w-full">
+    <div v-show="file" class="flex flex-col h-full w-full">
       <div class="flex items-center justify-between px-4 py-2 bg-muted/40 border-b border-border shrink-0">
         <div class="flex items-center gap-2">
-          <span class="text-xs font-mono text-muted-foreground">{{ file.path }}</span>
+          <span class="text-xs font-mono text-muted-foreground">{{ file?.path }}</span>
         </div>
         <div class="text-xs font-mono px-2 py-0.5 rounded bg-primary/10 text-primary">
-          {{ file.language }}
+          {{ getLanguageFromFileName(file?.name || '') }}
         </div>
       </div>
       <div ref="editorContainer" class="flex-1 min-h-0"></div>
     </div>
-    <div v-else class="flex items-center justify-center h-full text-muted-foreground bg-muted/20">
+    <div v-show="!file" class="flex items-center justify-center h-full text-muted-foreground bg-muted/20">
       <div class="text-center">
         <p class="text-lg font-medium">No file selected</p>
         <p class="text-sm">Select a file from the browser to start editing</p>
